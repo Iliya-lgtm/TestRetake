@@ -13,22 +13,19 @@ public class DbService : IDbService
         _connectionString = config.GetConnectionString("DefaultConnection") ?? string.Empty;
     }
 
-    public async Task<List<GetMakerDto>> GetMakersAsync(string? name)
+    public async Task<GetProjectDto> GetProjectByIdAsync(int id)
     {
         var query = """
-                    SELECT m.Id AS MakerId, m.Name AS MakerName,
-                           p.Id AS ProductId, p.Name AS ProductName,
-                           p.Description, p.StickerPrice,
-                           pt.Id AS ProductTypeId, pt.Name AS ProductTypeName,
-                           v.Code AS VendorCode, v.Name AS VendorName,
-                           vp.Amount, vp.PricePerUnit
-                    FROM Makers m
-                    LEFT JOIN Products p ON p.MakerId = m.Id
-                    LEFT JOIN ProductTypes pt ON pt.Id = p.ProductTypeId
-                    LEFT JOIN VendorProducts vp ON vp.ProductId = p.Id
-                    LEFT JOIN Vendors v ON v.Code = vp.VendorCode
-                    WHERE (@Name IS NULL OR m.Name LIKE '%' + @Name + '%')
-                    ORDER BY m.Id, p.Id
+                    SELECT p.ProjectId, p.Objective, p.StartDate, p.EndDate,
+                           a.ArtifactId, a.Name AS ArtifactName, a.OriginDate,
+                           i.InstitutionId, i.Name AS InstitutionName, i.FoundedYear,
+                           s.FirstName, s.LastName, s.HireDate, sa.Role
+                    FROM Preservation_Project p
+                    INNER JOIN Artifact a ON a.ArtifactId = p.ArtifactId
+                    INNER JOIN Institution i ON i.InstitutionId = a.InstitutionId
+                    LEFT JOIN Staff_Assignment sa ON sa.ProjectId = p.ProjectId
+                    LEFT JOIN Staff s ON s.StaffId = sa.StaffId
+                    WHERE p.ProjectId = @Id;
                     """;
 
         await using var connection = new SqlConnection(_connectionString);
@@ -37,93 +34,84 @@ public class DbService : IDbService
         await using var command = new SqlCommand();
         command.Connection = connection;
         command.CommandText = query;
-        command.Parameters.AddWithValue("@Name", name is null ? DBNull.Value : name);
+        command.Parameters.AddWithValue("@Id", id);
 
         await using var reader = await command.ExecuteReaderAsync();
 
-        var ordMakerId       = reader.GetOrdinal("MakerId");
-        var ordMakerName     = reader.GetOrdinal("MakerName");
-        var ordProductId     = reader.GetOrdinal("ProductId");
-        var ordProductName   = reader.GetOrdinal("ProductName");
-        var ordDescription   = reader.GetOrdinal("Description");
-        var ordStickerPrice  = reader.GetOrdinal("StickerPrice");
-        var ordProductTypeId = reader.GetOrdinal("ProductTypeId");
-        var ordProductTypeName = reader.GetOrdinal("ProductTypeName");
-        var ordVendorCode    = reader.GetOrdinal("VendorCode");
-        var ordVendorName    = reader.GetOrdinal("VendorName");
-        var ordAmount        = reader.GetOrdinal("Amount");
-        var ordPricePerUnit  = reader.GetOrdinal("PricePerUnit");
+        GetProjectDto? project = null;
 
-        var result = new List<GetMakerDto>();
+        var ordProjectId        = reader.GetOrdinal("ProjectId");
+        var ordObjective        = reader.GetOrdinal("Objective");
+        var ordStartDate        = reader.GetOrdinal("StartDate");
+        var ordEndDate          = reader.GetOrdinal("EndDate");
+        var ordArtifactName     = reader.GetOrdinal("ArtifactName");
+        var ordOriginDate       = reader.GetOrdinal("OriginDate");
+        var ordInstitutionId    = reader.GetOrdinal("InstitutionId");
+        var ordInstitutionName  = reader.GetOrdinal("InstitutionName");
+        var ordFoundedYear      = reader.GetOrdinal("FoundedYear");
+        var ordFirstName        = reader.GetOrdinal("FirstName");
+        var ordLastName         = reader.GetOrdinal("LastName");
+        var ordHireDate         = reader.GetOrdinal("HireDate");
+        var ordRole             = reader.GetOrdinal("Role");
 
         while (await reader.ReadAsync())
         {
-            var makerId = reader.GetInt32(ordMakerId);
-            var maker = result.FirstOrDefault(m => m.Id == makerId);
-
-            if (maker is null)
+            if (project is null)
             {
-                maker = new GetMakerDto
+                project = new GetProjectDto
                 {
-                    Id = makerId,
-                    Name = reader.GetString(ordMakerName),
-                    Products = []
-                };
-                result.Add(maker);
-            }
-
-            if (reader.IsDBNull(ordProductId)) continue;
-
-            var productId = reader.GetInt32(ordProductId);
-            var product = maker.Products.FirstOrDefault(p => p.Id == productId);
-
-            if (product is null)
-            {
-                product = new GetProductDto
-                {
-                    Id = productId,
-                    Name = reader.GetString(ordProductName),
-                    Description = reader.IsDBNull(ordDescription) ? null : reader.GetString(ordDescription),
-                    StrickerPrice = reader.GetDecimal(ordStickerPrice),
-                    ProductType = new GetProductTypeDto
+                    ProjectId = reader.GetInt32(ordProjectId),
+                    Objective = reader.GetString(ordObjective),
+                    StartDate = reader.GetDateTime(ordStartDate),
+                    EndDate = reader.IsDBNull(ordEndDate) ? null : reader.GetDateTime(ordEndDate),
+                    Artifact = new ArtifactInfoDto
                     {
-                        Id = reader.GetInt32(ordProductTypeId),
-                        Name = reader.GetString(ordProductTypeName)
+                        Name = reader.GetString(ordArtifactName),
+                        OriginDate = reader.GetDateTime(ordOriginDate),
+                        Institution = new InstitutionInfoDto
+                        {
+                            InstitutionId = reader.GetInt32(ordInstitutionId),
+                            Name = reader.GetString(ordInstitutionName),
+                            FoundedYear = reader.GetInt32(ordFoundedYear)
+                        }
                     },
-                    Vendors = []
+                    StaffAssignments = []
                 };
-                maker.Products.Add(product);
             }
 
-            if (!reader.IsDBNull(ordVendorCode))
+            if (!reader.IsDBNull(ordFirstName))
             {
-                product.Vendors.Add(new GetVendorDto
+                project.StaffAssignments.Add(new StaffAssignmentDto
                 {
-                    Code = reader.GetString(ordVendorCode),
-                    Name = reader.GetString(ordVendorName),
-                    Amount = reader.GetInt32(ordAmount),
-                    PricePerUnit = reader.GetDecimal(ordPricePerUnit)
+                    FirstName = reader.GetString(ordFirstName),
+                    LastName = reader.GetString(ordLastName),
+                    HireDate = reader.GetDateTime(ordHireDate),
+                    Role = reader.GetString(ordRole)
                 });
             }
         }
 
-        return result;
+        if (project is null)
+            throw new NotFoundException($"Project with ID {id} not found.");
+
+        return project;
     }
 
-    public async Task<int> CreateMakerAsync(CreateMakerDto dto)
+    public async Task<int> CreateArtifactWithProjectAsync(CreateArtifactWithProjectDto dto)
     {
-        var insertMakerQuery = """
-                               INSERT INTO Makers(Name) VALUES(@Name);
-                               SELECT SCOPE_IDENTITY();
-                               """;
+        if (dto.Project.EndDate.HasValue && dto.Project.EndDate.Value < dto.Project.StartDate)
+            throw new BadRequestException("EndDate cannot be earlier than StartDate.");
 
-        var checkProductTypeQuery = """
-                                    SELECT Id FROM ProductTypes WHERE Name = @Name;
-                                    """;
-
-        var insertProductQuery = """
-                                 INSERT INTO Products(Name, Description, StickerPrice, MakerId, ProductTypeId)
-                                 VALUES(@Name, @Description, @StickerPrice, @MakerId, @ProductTypeId);
+        var checkInstitutionQuery = "SELECT 1 FROM Institution WHERE InstitutionId = @InstitutionId;";
+        var insertArtifactQuery = """
+                                  INSERT INTO Artifact(Name, OriginDate, InstitutionId)
+                                  VALUES(@Name, @OriginDate, @InstitutionId);
+                                  SELECT SCOPE_IDENTITY();
+                                  """;
+        var insertProjectQuery = """
+                                 INSERT INTO Preservation_Project(ArtifactId, StartDate, EndDate, Objective)
+                                 VALUES(@ArtifactId, @StartDate, @EndDate, @Objective);
+                                 SELECT SCOPE_IDENTITY();
                                  """;
 
         await using var connection = new SqlConnection(_connectionString);
@@ -137,34 +125,32 @@ public class DbService : IDbService
 
         try
         {
-            command.CommandText = insertMakerQuery;
-            command.Parameters.AddWithValue("@Name", dto.Name);
-            var makerObj = await command.ExecuteScalarAsync();
-            var makerId = Convert.ToInt32(makerObj);
+            command.CommandText = checkInstitutionQuery;
+            command.Parameters.AddWithValue("@InstitutionId", dto.Artifact.InstitutionId);
+            var exists = await command.ExecuteScalarAsync();
+            if (exists is null)
+                throw new NotFoundException($"Institution with ID {dto.Artifact.InstitutionId} not found.");
 
-            foreach (var product in dto.Products)
-            {
-                command.Parameters.Clear();
-                command.CommandText = checkProductTypeQuery;
-                command.Parameters.AddWithValue("@Name", product.Type);
-                var typeIdObj = await command.ExecuteScalarAsync();
-                if (typeIdObj is null)
-                    throw new NotFoundException($"ProductType '{product.Type}' not found.");
+            command.Parameters.Clear();
+            command.CommandText = insertArtifactQuery;
+            command.Parameters.AddWithValue("@Name", dto.Artifact.Name);
+            command.Parameters.AddWithValue("@OriginDate", dto.Artifact.OriginDate);
+            command.Parameters.AddWithValue("@InstitutionId", dto.Artifact.InstitutionId);
+            var newArtifactObj = await command.ExecuteScalarAsync();
+            var newArtifactId = Convert.ToInt32(newArtifactObj);
 
-                var productTypeId = Convert.ToInt32(typeIdObj);
-
-                command.Parameters.Clear();
-                command.CommandText = insertProductQuery;
-                command.Parameters.AddWithValue("@Name", product.Name);
-                command.Parameters.AddWithValue("@Description", product.Description is null ? DBNull.Value : product.Description);
-                command.Parameters.AddWithValue("@StickerPrice", product.StrickerPrice);
-                command.Parameters.AddWithValue("@MakerId", makerId);
-                command.Parameters.AddWithValue("@ProductTypeId", productTypeId);
-                await command.ExecuteNonQueryAsync();
-            }
+            command.Parameters.Clear();
+            command.CommandText = insertProjectQuery;
+            command.Parameters.AddWithValue("@ArtifactId", newArtifactId);
+            command.Parameters.AddWithValue("@StartDate", dto.Project.StartDate);
+            command.Parameters.AddWithValue("@EndDate",
+                dto.Project.EndDate.HasValue ? dto.Project.EndDate.Value : DBNull.Value);
+            command.Parameters.AddWithValue("@Objective", dto.Project.Objective);
+            var newProjectObj = await command.ExecuteScalarAsync();
+            var newProjectId = Convert.ToInt32(newProjectObj);
 
             await transaction.CommitAsync();
-            return makerId;
+            return newProjectId;
         }
         catch
         {

@@ -1,68 +1,63 @@
 @PracticeTest1_HostAddress = http://localhost:5049
 
-### 1. GET all makers (should return all 4: Contoso, Fabrikam, Northwind, AdventureWorks)
-GET {{PracticeTest1_HostAddress}}/api/makers
+### 1. GET project with id 1
+GET {{PracticeTest1_HostAddress}}/api/projects/1
 Accept: application/json
 
-### 2. GET with name filter — partial match (should return only Contoso)
-GET {{PracticeTest1_HostAddress}}/api/makers?name=Con
-Accept: application/json
+### 2. POST — create a new artifact and a ne project for it
+POST {{PracticeTest1_HostAddress}}/api/artifacts
+Content-Type: application/json
 
-### 3. GET with name filter — exact match
-GET {{PracticeTest1_HostAddress}}/api/makers?name=Fabrikam
-Accept: application/json
+{
+  "artifact": {
+    "name": "Rosetta Stone",
+    "originDate": "1799-07-15",
+    "institutionId": 1
+  },
+  "project": {
+    "objective": "Stabilization and environmental protection",
+    "startDate": "2022-01-01",
+    "endDate": null
+  }
+}
 
-### 4. GET with name filter — no match (should return empty array [], NOT 404)
-GET {{PracticeTest1_HostAddress}}/api/makers?name=zzz
-Accept: application/json
-
-### 5. POST — create maker with valid products (should return 201 Created)
+### 3. POST — invalid institution id
 POST {{PracticeTest1_HostAddress}}/api/makers
 Content-Type: application/json
 
 {
-  "name": "TestMaker",
-  "products": [
-    {
-      "name": "Test Laptop",
-      "description": "A test product",
-      "strickerPrice": 999.99,
-      "type": "Electronics"
-    },
-    {
-      "name": "Test Chair",
-      "description": "Comfy chair",
-      "strickerPrice": 250.50,
-      "type": "Furniture"
-    }
-  ]
+  "artifact": {
+    "name": "Rosetta Stone",
+    "originDate": "1799-07-15",
+    "institutionId": 23143231
+  },
+  "project": {
+    "objective": "Stabilization and environmental protection",
+    "startDate": "2022-01-01",
+    "endDate": null
+  }
 }
+# 1. Go to your project folder (adjust path if needed)
+cd ~/PracticeTest1/PracticeTest1
 
-### 6. POST — invalid product type (should return 404 Not Found)
-POST {{PracticeTest1_HostAddress}}/api/makers
-Content-Type: application/json
+# 2. Create .gitignore
+cat > .gitignore << 'EOF'
+bin/
+obj/
+*.user
+.DS_Store
+EOF
 
-{
-  "name": "BadMaker",
-  "products": [
-    {
-      "name": "Ghost Product",
-      "description": "Should fail",
-      "strickerPrice": 100.00,
-      "type": "DoesNotExist"
-    }
-  ]
-}
+# 3. Remove any already-tracked build artifacts
+git rm -r --cached bin/ obj/ 2>/dev/null; true
 
-### 7. POST — maker with no products (should return 201 Created)
-POST {{PracticeTest1_HostAddress}}/api/makers
-Content-Type: application/json
+# 4. Stage everything
+git add .
 
-{
-  "name": "EmptyMaker",
-  "products": []
-}
+# 5. Commit
+git commit -m "Initial commit"
 
-### 8. Verify rollback — after request #6 failed, BadMaker should NOT exist
-GET {{PracticeTest1_HostAddress}}/api/makers?name=BadMaker
-Accept: application/json
+# 6. Add the new remote and push
+git remote add testretake https://github.com/Iliya-lgtm/TestRetake.git
+git push -u testretake main
+
